@@ -1,3 +1,4 @@
+
 /**
  * Bibliotech Circulation Systems - Application Controller
  * Handles UI interactions, state management, and real-time updates.
@@ -16,11 +17,10 @@ let searchDebounceTimer = null;
 
 document.addEventListener('DOMContentLoaded', async () => {
   initDropdowns();
-  checkExistingSession();
+  await checkExistingSession();
   await loadCatalog();
   pingAllServices();
 
-  // Polling service pings every 30 seconds
   setInterval(pingAllServices, 30000);
 });
 
@@ -44,51 +44,69 @@ function initDropdowns() {
 // AUTHENTICATION & SESSION MANAGEMENT
 // ===================================================================
 
-function checkExistingSession() {
+async function checkExistingSession() {
   const token = Api.getToken();
   const user = Api.getUser();
 
-  if (token && user) {
+  if (!token || !user) {
+    renderGuestUI();
+    return;
+  }
+
+  try {
+    // Verify the saved JWT before restoring the previous session.
+    await Api.auth.validateToken();
+
     currentUser = user;
     renderUserUI(user);
-    loadUserContextData();
-  } else {
+    await loadUserContextData();
+  } catch (err) {
+    Api.clearSession();
     renderGuestUI();
+
+    if (err.status === 401 || err.status === 403) {
+      showToast('Your session has expired. Please sign in again.', 'warning');
+    }
   }
 }
 
 function renderUserUI(user) {
-  document.getElementById('auth-buttons-group').classList.add('hidden');
-  const profileGroup = document.getElementById('user-profile-group');
-  profileGroup.classList.remove('hidden');
+  document.getElementById('auth-buttons-group')?.classList.add('hidden');
+  document.getElementById('user-profile-group')?.classList.remove('hidden');
 
-  document.getElementById('current-user-name').textContent = user.fullName || user.username;
-  document.getElementById('current-user-role').textContent = user.role || 'STUDENT';
-  document.getElementById('user-avatar-initial').textContent = (user.fullName || user.username).charAt(0).toUpperCase();
+  const displayName = user.fullName || user.username || 'User';
 
-  // Show/Hide Admin Tab & Controls
+  const nameElement = document.getElementById('current-user-name');
+  const roleElement = document.getElementById('current-user-role');
+  const avatarElement = document.getElementById('user-avatar-initial');
+
+  if (nameElement) nameElement.textContent = displayName;
+  if (roleElement) roleElement.textContent = user.role || 'STUDENT';
+  if (avatarElement) avatarElement.textContent = displayName.charAt(0).toUpperCase();
+
   const isStaff = user.role === 'ADMIN' || user.role === 'LIBRARIAN';
-  const adminTabBtn = document.getElementById('admin-tab-btn');
-  const addBookBtn = document.getElementById('add-book-btn');
+  const isAdmin = user.role === 'ADMIN';
 
-  if (isStaff) {
-    adminTabBtn.classList.remove('hidden');
-    addBookBtn.classList.remove('hidden');
-  } else {
-    adminTabBtn.classList.add('hidden');
-    addBookBtn.classList.add('hidden');
-  }
+  // Both ADMIN and LIBRARIAN can access the circulation desk.
+  document.getElementById('admin-tab-btn')?.classList.toggle('hidden', !isStaff);
+
+  // Only ADMIN can add books under the current gateway permissions.
+  document.getElementById('add-book-btn')?.classList.toggle('hidden', !isAdmin);
 }
 
 function renderGuestUI() {
   currentUser = null;
-  document.getElementById('auth-buttons-group').classList.remove('hidden');
-  document.getElementById('user-profile-group').classList.add('hidden');
-  document.getElementById('admin-tab-btn').classList.add('hidden');
-  document.getElementById('add-book-btn').classList.add('hidden');
 
-  document.getElementById('active-loans-count').textContent = '0';
-  document.getElementById('unpaid-fines-count').textContent = '0';
+  document.getElementById('auth-buttons-group')?.classList.remove('hidden');
+  document.getElementById('user-profile-group')?.classList.add('hidden');
+  document.getElementById('admin-tab-btn')?.classList.add('hidden');
+  document.getElementById('add-book-btn')?.classList.add('hidden');
+
+  const activeLoans = document.getElementById('active-loans-count');
+  const unpaidFines = document.getElementById('unpaid-fines-count');
+
+  if (activeLoans) activeLoans.textContent = '0';
+  if (unpaidFines) unpaidFines.textContent = '0';
 }
 
 async function quickLogin(username, password) {
@@ -96,6 +114,7 @@ async function quickLogin(username, password) {
   if (demoMenu) demoMenu.classList.remove('show');
 
   showToast(`Authenticating ${username}...`, 'info');
+
   try {
     const res = await Api.auth.login(username, password);
     handleAuthSuccess(res);
@@ -106,6 +125,7 @@ async function quickLogin(username, password) {
 
 async function handleLogin(e) {
   e.preventDefault();
+
   const username = document.getElementById('login-username').value.trim();
   const password = document.getElementById('login-password').value;
   const btn = document.getElementById('login-submit-btn');
@@ -115,8 +135,8 @@ async function handleLogin(e) {
 
   try {
     const res = await Api.auth.login(username, password);
-    closeLoginModal();
     handleAuthSuccess(res);
+    closeLoginModal();
   } catch (err) {
     showToast(`Login failed: ${err.message}`, 'error');
   } finally {
@@ -127,21 +147,32 @@ async function handleLogin(e) {
 
 async function handleRegister(e) {
   e.preventDefault();
+
   const username = document.getElementById('reg-username').value.trim();
   const fullName = document.getElementById('reg-fullname').value.trim();
   const email = document.getElementById('reg-email').value.trim();
   const studentId = document.getElementById('reg-studentid').value.trim();
   const password = document.getElementById('reg-password').value;
-  const role = document.getElementById('reg-role').value;
   const btn = document.getElementById('reg-submit-btn');
 
   btn.disabled = true;
   btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Registering...';
 
   try {
-    const res = await Api.auth.register({ username, fullName, email, studentId, password, role });
-    closeLoginModal();
+    // Public registration is always STUDENT.
+    // ADMIN and LIBRARIAN accounts must be assigned separately.
+    const res = await Api.auth.register({
+      username,
+      fullName,
+      email,
+      studentId,
+      password,
+      role: 'STUDENT'
+    });
+
     handleAuthSuccess(res);
+    closeLoginModal();
+    showToast('Your student account has been created.', 'success');
   } catch (err) {
     showToast(`Registration failed: ${err.message}`, 'error');
   } finally {
@@ -151,34 +182,53 @@ async function handleRegister(e) {
 }
 
 function handleAuthSuccess(res) {
+  if (!res || !res.token) {
+    showToast('Authentication response did not contain a valid token.', 'error');
+    return;
+  }
+
   Api.setToken(res.token);
+
   const user = {
     id: res.id,
     username: res.username,
     fullName: res.fullName,
     email: res.email,
     studentId: res.studentId,
-    role: res.role
+    role: res.role || 'STUDENT'
   };
+
   Api.setUser(user);
   currentUser = user;
+
   renderUserUI(user);
   loadUserContextData();
-  showToast(`Welcome back, ${user.fullName}!`, 'success');
+
+  showToast(`Welcome, ${user.fullName || user.username}!`, 'success');
 }
 
 function logoutUser() {
   Api.clearSession();
   renderGuestUI();
+
+  myRentals = [];
+  myFines = [];
+  allAdminRentals = [];
+
   showToast('You have signed out successfully.', 'info');
   switchTab('catalog-tab');
 }
 
-function loadUserContextData() {
-  loadMyRentals();
-  loadMyFines();
-  if (currentUser && (currentUser.role === 'ADMIN' || currentUser.role === 'LIBRARIAN')) {
-    loadAdminData();
+async function loadUserContextData() {
+  if (!currentUser) return;
+
+  await Promise.allSettled([
+    loadMyRentals(),
+    loadMyFines()
+  ]);
+
+  if (currentUser.role === 'ADMIN' || currentUser.role === 'LIBRARIAN') {
+    await loadAdminData();
   }
 }
 
@@ -195,12 +245,12 @@ function switchTab(tabId) {
     pane.classList.toggle('active', pane.id === tabId);
   });
 
-  // Refresh tab-specific data on activation
   if (tabId === 'loans-tab' && currentUser) {
     loadMyRentals();
   } else if (tabId === 'fines-tab' && currentUser) {
     loadMyFines();
-  } else if (tabId === 'admin-tab' && currentUser) {
+  } else if (tabId === 'admin-tab' && currentUser &&
+      ['ADMIN', 'LIBRARIAN'].includes(currentUser.role)) {
     loadAdminData();
   } else if (tabId === 'architecture-tab') {
     pingAllServices();
@@ -213,29 +263,38 @@ function switchTab(tabId) {
 
 async function loadCatalog() {
   try {
-    const search = document.getElementById('catalog-search-input').value.trim();
-    const category = document.getElementById('catalog-category-select').value;
-    const branch = document.getElementById('catalog-branch-select').value;
+    const search = document.getElementById('catalog-search-input')?.value.trim() || '';
+    const category = document.getElementById('catalog-category-select')?.value || '';
+    const branch = document.getElementById('catalog-branch-select')?.value || '';
 
     const books = await Api.books.getAll(search, category, branch);
-    currentBooks = books || [];
+
+    currentBooks = Array.isArray(books) ? books : [];
     renderCatalogGrid(currentBooks);
     updateCatalogMetrics(currentBooks);
   } catch (err) {
-    document.getElementById('books-grid-container').innerHTML = `
-      <div class="col-span-full text-center p-4 glass-panel text-danger">
-        <i class="fa-solid fa-triangle-exclamation fa-2x mb-2"></i>
-        <p>Could not connect to API Gateway (:8080) or Book Service (:8082).</p>
-        <small class="text-muted">Ensure all microservices are running. Click "Microservices Topology" to check status.</small>
-      </div>
-    `;
-    document.getElementById('catalog-results-count').textContent = '0 books loaded';
+    const container = document.getElementById('books-grid-container');
+
+    if (container) {
+      container.innerHTML = `
+        <div class="col-span-full text-center p-4 glass-panel text-danger">
+          <i class="fa-solid fa-triangle-exclamation fa-2x mb-2"></i>
+          <p>Could not connect to the API Gateway or Book Service.</p>
+          <small class="text-muted">Ensure all microservices are running.</small>
+        </div>
+      `;
+    }
+
+    const count = document.getElementById('catalog-results-count');
+    if (count) count.textContent = '0 books loaded';
   }
 }
 
 function renderCatalogGrid(books) {
   const container = document.getElementById('books-grid-container');
   const countLabel = document.getElementById('catalog-results-count');
+
+  if (!container || !countLabel) return;
 
   if (!books || books.length === 0) {
     container.innerHTML = `
@@ -244,67 +303,85 @@ function renderCatalogGrid(books) {
         <p class="text-muted">No academic books found matching your filter criteria.</p>
       </div>
     `;
+
     countLabel.textContent = '0 titles found';
     return;
   }
 
-  countLabel.textContent = `Showing ${books.length} academic title${books.length > 1 ? 's' : ''}`;
+  countLabel.textContent = `Showing ${books.length} academic title${books.length === 1 ? '' : 's'}`;
 
   container.innerHTML = books.map(book => {
-    const isAvailable = book.availableCopies > 0;
-    const stockClass = isAvailable ? 'in-stock' : 'out-of-stock';
-    const stockIcon = isAvailable ? 'fa-check' : 'fa-xmark';
-    const stockText = isAvailable 
-      ? `${book.availableCopies} of ${book.totalCopies} Available` 
-      : 'All Copies Currently Checked Out';
+    const availableCopies = Number(book.availableCopies) || 0;
+    const totalCopies = Number(book.totalCopies) || 0;
+    const isAvailable = availableCopies > 0;
 
     return `
       <div class="glass-panel book-card">
         <div>
           <div class="book-card-header">
             <span class="book-category-tag">${escapeHtml(book.category)}</span>
-            <span class="book-branch-tag"><i class="fa-solid fa-location-dot"></i> ${escapeHtml(book.branch)}</span>
+            <span class="book-branch-tag">
+              <i class="fa-solid fa-location-dot"></i> ${escapeHtml(book.branch)}
+            </span>
           </div>
+
           <h3 class="book-title">${escapeHtml(book.title)}</h3>
-          <div class="book-author"><i class="fa-solid fa-pen-nib mr-1"></i> ${escapeHtml(book.author)}</div>
+          <div class="book-author">
+            <i class="fa-solid fa-pen-nib mr-1"></i> ${escapeHtml(book.author)}
+          </div>
         </div>
 
         <div>
           <div class="book-meta-row">
             <span class="book-isbn">ISBN: ${escapeHtml(book.isbn)}</span>
-            <span class="stock-indicator ${stockClass}">
-              <i class="fa-solid ${stockIcon}"></i> ${stockText}
+            <span class="stock-indicator ${isAvailable ? 'in-stock' : 'out-of-stock'}">
+              <i class="fa-solid ${isAvailable ? 'fa-check' : 'fa-xmark'}"></i>
+              ${isAvailable
+                ? `${availableCopies} of ${totalCopies} Available`
+                : 'All Copies Currently Checked Out'}
             </span>
           </div>
 
           <div class="book-card-actions">
-            <button class="btn btn-primary btn-sm btn-block" 
-                    ${!isAvailable ? 'disabled' : ''} 
-                    onclick="handleBorrowBook(${book.id}, '${escapeHtml(book.title)}')">
-              <i class="fa-solid fa-hand-holding-hand"></i> ${isAvailable ? 'Borrow Book' : 'Out of Stock'}
+            <button class="btn btn-primary btn-sm btn-block borrow-book-btn"
+                    data-book-id="${Number(book.id)}"
+                    data-book-title="${escapeHtml(book.title)}"
+                    ${!isAvailable ? 'disabled' : ''}>
+              <i class="fa-solid fa-hand-holding-hand"></i>
+              ${isAvailable ? 'Borrow Book' : 'Out of Stock'}
             </button>
           </div>
         </div>
       </div>
     `;
   }).join('');
+
+  container.querySelectorAll('.borrow-book-btn').forEach(button => {
+    button.addEventListener('click', () => {
+      handleBorrowBook(
+        Number(button.dataset.bookId),
+        button.dataset.bookTitle
+      );
+    });
+  });
 }
 
 function updateCatalogMetrics(books) {
-  let totalTitles = books.length;
-  let totalCopies = 0;
-  let availableCopies = 0;
+  const totalTitles = books.length;
 
-  books.forEach(b => {
-    totalCopies += (b.totalCopies || 0);
-    availableCopies += (b.availableCopies || 0);
-  });
+  const totalCopies = books.reduce(
+    (sum, book) => sum + (Number(book.totalCopies) || 0), 0
+  );
 
-  const issuedCopies = totalCopies - availableCopies;
+  const availableCopies = books.reduce(
+    (sum, book) => sum + (Number(book.availableCopies) || 0), 0
+  );
+
+  const issuedCopies = Math.max(0, totalCopies - availableCopies);
 
   document.getElementById('metric-total-titles').textContent = totalTitles;
   document.getElementById('metric-available-copies').textContent = availableCopies;
-  document.getElementById('metric-issued-copies').textContent = Math.max(0, issuedCopies);
+  document.getElementById('metric-issued-copies').textContent = issuedCopies;
 }
 
 function debounceSearch() {
@@ -324,12 +401,12 @@ function resetFilters() {
 }
 
 // ===================================================================
-// BORROWING & CIRCULATION (RENTAL SERVICE)
+// BORROWING & CIRCULATION
 // ===================================================================
 
 async function handleBorrowBook(bookId, bookTitle) {
   if (!currentUser) {
-    showToast('Please sign in or choose a Quick Demo Account to borrow books.', 'warning');
+    showToast('Please sign in to borrow books.', 'warning');
     openLoginModal();
     return;
   }
@@ -338,13 +415,17 @@ async function handleBorrowBook(bookId, bookTitle) {
 
   try {
     const loan = await Api.rentals.borrow(bookId, 14);
-    showToast(`Book successfully borrowed! Due on: ${loan.dueDate}`, 'success');
-    await loadCatalog(); // Refresh available count
+
+    showToast(
+      `Book successfully borrowed! Due on: ${loan?.dueDate || 'See My Loans'}`,
+      'success'
+    );
+
+    await loadCatalog();
     await loadMyRentals();
   } catch (err) {
-    // Check for Duplicate Borrow Protection (HTTP 409)
     if (err.status === 409) {
-      showToast(`DUPLICATE BORROW PROHIBITED: ${err.message}`, 'error');
+      showToast(`Duplicate borrow prohibited: ${err.message}`, 'error');
     } else {
       showToast(`Borrow failed: ${err.message}`, 'error');
     }
@@ -356,7 +437,7 @@ async function loadMyRentals() {
 
   try {
     const rentals = await Api.rentals.getMyRentals();
-    myRentals = rentals || [];
+    myRentals = Array.isArray(rentals) ? rentals : [];
     renderRentalsView(myRentals);
   } catch (err) {
     console.error('Failed to load my rentals:', err);
@@ -364,59 +445,66 @@ async function loadMyRentals() {
 }
 
 function renderRentalsView(rentals) {
-  const activeLoans = rentals.filter(r => r.status === 'ISSUED' || r.status === 'OVERDUE');
+  const activeLoans = rentals.filter(
+    r => r.status === 'ISSUED' || r.status === 'OVERDUE'
+  );
+
   const returnedLoans = rentals.filter(r => r.status === 'RETURNED');
 
-  // Update nav badge
   document.getElementById('active-loans-count').textContent = activeLoans.length;
 
-  // Render Active Loans Cards
   const activeContainer = document.getElementById('active-loans-container');
+
   if (activeLoans.length === 0) {
     activeContainer.innerHTML = `
       <div class="text-center p-4 glass-panel" style="grid-column: 1 / -1;">
         <i class="fa-solid fa-circle-check fa-2x text-success mb-2"></i>
-        <p class="text-muted">You have no active loans checked out. Head over to the Book Catalog to borrow titles!</p>
+        <p class="text-muted">You have no active loans. Visit the Book Catalog to borrow books!</p>
       </div>
     `;
   } else {
     activeContainer.innerHTML = activeLoans.map(loan => {
-      const isOverdue = loan.overdue;
-      const statusBadgeClass = isOverdue ? 'badge-danger' : 'badge-info';
-      const statusText = isOverdue ? 'OVERDUE' : 'ACTIVE LOAN';
+      const isOverdue = loan.status === 'OVERDUE' || loan.overdue;
 
       return `
         <div class="glass-panel loan-card ${isOverdue ? 'is-overdue' : ''}">
           <div class="loan-card-top">
             <span class="loan-id">Loan #${loan.id}</span>
-            <span class="badge ${statusBadgeClass}">${statusText}</span>
+            <span class="badge ${isOverdue ? 'badge-danger' : 'badge-info'}">
+              ${isOverdue ? 'OVERDUE' : 'ACTIVE LOAN'}
+            </span>
           </div>
 
           <h3 class="book-title">${escapeHtml(loan.bookTitle)}</h3>
-          
+
           <div class="loan-dates-row">
             <div class="date-box">
               <span class="label">Issue Date</span>
-              <div class="value">${loan.issueDate}</div>
+              <div class="value">${escapeHtml(loan.issueDate)}</div>
             </div>
             <div class="date-box">
               <span class="label">Due Date</span>
-              <div class="value text-${isOverdue ? 'danger' : 'primary'}">${loan.dueDate}</div>
+              <div class="value text-${isOverdue ? 'danger' : 'primary'}">
+                ${escapeHtml(loan.dueDate)}
+              </div>
             </div>
           </div>
 
           ${isOverdue ? `
             <div class="overdue-alert-ribbon">
               <i class="fa-solid fa-triangle-exclamation"></i>
-              <span>Book is overdue! Late penalty will be calculated upon return.</span>
+              <span>Book is overdue! A late penalty may apply.</span>
             </div>
           ` : ''}
 
           <div class="loan-actions">
-            <button class="btn btn-primary btn-sm btn-block" onclick="handleReturnBook(${loan.id})">
+            <button class="btn btn-primary btn-sm btn-block"
+                    onclick="handleReturnBook(${Number(loan.id)})">
               <i class="fa-solid fa-arrow-turn-down-left"></i> Return Book
             </button>
-            <button class="btn btn-outline btn-sm" title="Simulate 5 days overdue for demo grading" onclick="handleSimulateOverdue(${loan.id})">
+            <button class="btn btn-outline btn-sm"
+                    title="Simulation for project demonstration"
+                    onclick="handleSimulateOverdue(${Number(loan.id)})">
               <i class="fa-solid fa-bolt text-warning"></i> Simulate Overdue
             </button>
           </div>
@@ -425,13 +513,15 @@ function renderRentalsView(rentals) {
     }).join('');
   }
 
-  // Render Returned Loans Table
   const tableBody = document.getElementById('returned-history-table-body');
+
   if (returnedLoans.length === 0) {
-    tableBody.innerHTML = `<tr><td colspan="7" class="text-center text-muted">No returned history found.</td></tr>`;
+    tableBody.innerHTML = `
+      <tr><td colspan="7" class="text-center text-muted">No returned history found.</td></tr>
+    `;
   } else {
     tableBody.innerHTML = returnedLoans.map(loan => {
-      const fineCol = loan.fineId 
+      const fineCol = loan.fineId
         ? `<span class="badge badge-danger">Fine #${loan.fineId}</span>`
         : `<span class="badge badge-success">No Penalty</span>`;
 
@@ -439,9 +529,9 @@ function renderRentalsView(rentals) {
         <tr>
           <td>#${loan.id}</td>
           <td><strong>${escapeHtml(loan.bookTitle)}</strong></td>
-          <td>${loan.issueDate}</td>
-          <td>${loan.dueDate}</td>
-          <td>${loan.returnDate || '-'}</td>
+          <td>${escapeHtml(loan.issueDate)}</td>
+          <td>${escapeHtml(loan.dueDate)}</td>
+          <td>${escapeHtml(loan.returnDate || '-')}</td>
           <td><span class="badge badge-success">RETURNED</span></td>
           <td>${fineCol}</td>
         </tr>
@@ -451,14 +541,20 @@ function renderRentalsView(rentals) {
 }
 
 async function handleReturnBook(rentalId) {
-  showToast('Processing return and restocking book inventory...', 'info');
+  showToast('Processing return and updating inventory...', 'info');
+
   try {
     const res = await Api.rentals.returnBook(rentalId);
-    if (res.fineId) {
-      showToast(`Book returned! Late fee assessed: ₹${res.fineAmount} (${res.overdueDays} days overdue).`, 'warning');
+
+    if (res?.fineId) {
+      showToast(
+        `Book returned! Late fee: ₹${res.fineAmount} (${res.overdueDays} days overdue).`,
+        'warning'
+      );
     } else {
-      showToast('Book returned successfully on time! Inventory updated.', 'success');
+      showToast('Book returned successfully!', 'success');
     }
+
     await loadCatalog();
     await loadMyRentals();
     await loadMyFines();
@@ -468,10 +564,13 @@ async function handleReturnBook(rentalId) {
 }
 
 async function handleSimulateOverdue(rentalId) {
-  showToast('Fast-forwarding due date by 5 days past today...', 'info');
+  if (!currentUser) return;
+
+  showToast('Simulating an overdue loan...', 'info');
+
   try {
     await Api.rentals.simulateOverdue(rentalId, 5);
-    showToast('Due date updated to 5 days ago! Loan marked as OVERDUE.', 'warning');
+    showToast('Overdue simulation completed.', 'warning');
     await loadMyRentals();
   } catch (err) {
     showToast(`Simulation failed: ${err.message}`, 'error');
@@ -479,7 +578,7 @@ async function handleSimulateOverdue(rentalId) {
 }
 
 // ===================================================================
-// FINES & PENALTIES (FINE SERVICE)
+// FINES & PENALTIES
 // ===================================================================
 
 async function loadMyFines() {
@@ -487,7 +586,7 @@ async function loadMyFines() {
 
   try {
     const fines = await Api.fines.getMyFines();
-    myFines = fines || [];
+    myFines = Array.isArray(fines) ? fines : [];
     renderFinesView(myFines);
   } catch (err) {
     console.error('Failed to load fines:', err);
@@ -499,12 +598,14 @@ function renderFinesView(fines) {
   let paidTotal = 0;
   let unpaidCount = 0;
 
-  fines.forEach(f => {
-    if (f.status === 'UNPAID') {
-      unpaidTotal += f.amount;
+  fines.forEach(fine => {
+    const amount = Number(fine.amount) || 0;
+
+    if (fine.status === 'UNPAID') {
+      unpaidTotal += amount;
       unpaidCount++;
     } else {
-      paidTotal += f.amount;
+      paidTotal += amount;
     }
   });
 
@@ -514,20 +615,27 @@ function renderFinesView(fines) {
   document.getElementById('unpaid-fines-count').textContent = unpaidCount;
 
   const tableBody = document.getElementById('fines-table-body');
+
   if (fines.length === 0) {
-    tableBody.innerHTML = `<tr><td colspan="9" class="text-center text-muted">No fines or late fees on record. All clear!</td></tr>`;
+    tableBody.innerHTML = `
+      <tr><td colspan="9" class="text-center text-muted">No fines on record. All clear!</td></tr>
+    `;
     return;
   }
 
   tableBody.innerHTML = fines.map(fine => {
     const isUnpaid = fine.status === 'UNPAID';
-    const statusBadge = isUnpaid 
-      ? `<span class="badge badge-danger">UNPAID</span>`
-      : `<span class="badge badge-success">PAID</span>`;
+    const amount = Number(fine.amount) || 0;
+
+    const statusBadge = isUnpaid
+      ? '<span class="badge badge-danger">UNPAID</span>'
+      : '<span class="badge badge-success">PAID</span>';
 
     const actionBtn = isUnpaid
-      ? `<button class="btn btn-success btn-xs" onclick="handlePayFine(${fine.id})"><i class="fa-solid fa-wallet"></i> Pay ₹${fine.amount}</button>`
-      : `<span class="text-muted"><i class="fa-solid fa-check"></i> Settled</span>`;
+      ? `<button class="btn btn-success btn-xs" onclick="handlePayFine(${Number(fine.id)})">
+           <i class="fa-solid fa-wallet"></i> Pay ₹${amount.toFixed(2)}
+         </button>`
+      : '<span class="text-muted"><i class="fa-solid fa-check"></i> Settled</span>';
 
     return `
       <tr>
@@ -536,9 +644,11 @@ function renderFinesView(fines) {
         <td>${escapeHtml(fine.studentId)}</td>
         <td><strong>${fine.overdueDays} days</strong></td>
         <td>₹${fine.dailyRate || 10}/day</td>
-        <td class="text-${isUnpaid ? 'danger' : 'success'}"><strong>₹${fine.amount.toFixed(2)}</strong></td>
+        <td class="text-${isUnpaid ? 'danger' : 'success'}">
+          <strong>₹${amount.toFixed(2)}</strong>
+        </td>
         <td>${statusBadge}</td>
-        <td>${fine.createdAt ? fine.createdAt.substring(0, 10) : '-'}</td>
+        <td>${fine.createdAt ? escapeHtml(fine.createdAt.substring(0, 10)) : '-'}</td>
         <td>${actionBtn}</td>
       </tr>
     `;
@@ -546,10 +656,11 @@ function renderFinesView(fines) {
 }
 
 async function handlePayFine(fineId) {
-  showToast(`Processing settlement for fine #${fineId}...`, 'info');
+  showToast(`Processing payment for fine #${fineId}...`, 'info');
+
   try {
     await Api.fines.pay(fineId);
-    showToast(`Fine #${fineId} settled successfully!`, 'success');
+    showToast(`Fine #${fineId} paid successfully!`, 'success');
     await loadMyFines();
   } catch (err) {
     showToast(`Payment failed: ${err.message}`, 'error');
@@ -561,31 +672,36 @@ async function handlePayFine(fineId) {
 // ===================================================================
 
 async function loadAdminData() {
-  if (!currentUser || (currentUser.role !== 'ADMIN' && currentUser.role !== 'LIBRARIAN')) return;
+  if (!currentUser ||
+      !['ADMIN', 'LIBRARIAN'].includes(currentUser.role)) {
+    return;
+  }
 
   try {
-    // 1. Load All Institutional Rentals
     allAdminRentals = await Api.rentals.getAll() || [];
     renderAdminRentals(allAdminRentals);
 
-    // 2. Load Overdue Loans Audit
     const overdueRentals = await Api.rentals.getOverdue() || [];
     renderAdminOverdue(overdueRentals);
 
-    // 3. Load All Master Fines
     const allFines = await Api.fines.getAll() || [];
     renderAdminFines(allFines);
   } catch (err) {
-    console.error('Failed to load admin circulation data:', err);
+    console.error('Failed to load staff circulation data:', err);
+    showToast(`Could not load staff data: ${err.message}`, 'error');
   }
 }
 
 function renderAdminOverdue(overdueList) {
-  document.getElementById('admin-overdue-count').textContent = `${overdueList.length} Overdue`;
+  document.getElementById('admin-overdue-count').textContent =
+    `${overdueList.length} Overdue`;
+
   const tbody = document.getElementById('admin-overdue-table-body');
 
   if (overdueList.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted">No overdue books right now. All circulation healthy!</td></tr>`;
+    tbody.innerHTML = `
+      <tr><td colspan="6" class="text-center text-muted">No overdue books right now.</td></tr>
+    `;
     return;
   }
 
@@ -595,7 +711,7 @@ function renderAdminOverdue(overdueList) {
       <td><strong>${escapeHtml(loan.studentId)}</strong></td>
       <td>${escapeHtml(loan.studentUsername)}</td>
       <td>${escapeHtml(loan.bookTitle)}</td>
-      <td class="text-danger">${loan.dueDate}</td>
+      <td class="text-danger">${escapeHtml(loan.dueDate)}</td>
       <td><span class="badge badge-danger">Overdue</span></td>
     </tr>
   `).join('');
@@ -603,15 +719,22 @@ function renderAdminOverdue(overdueList) {
 
 function renderAdminRentals(rentals) {
   const tbody = document.getElementById('admin-all-rentals-table-body');
-  if (rentals.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="8" class="text-center text-muted">No circulation records found.</td></tr>`;
+
+  if (!rentals || rentals.length === 0) {
+    tbody.innerHTML = `
+      <tr><td colspan="8" class="text-center text-muted">No circulation records found.</td></tr>
+    `;
     return;
   }
 
   tbody.innerHTML = rentals.map(loan => {
-    let statusBadge = `<span class="badge badge-info">${loan.status}</span>`;
-    if (loan.status === 'OVERDUE') statusBadge = `<span class="badge badge-danger">OVERDUE</span>`;
-    if (loan.status === 'RETURNED') statusBadge = `<span class="badge badge-success">RETURNED</span>`;
+    let statusBadge = `<span class="badge badge-info">${escapeHtml(loan.status)}</span>`;
+
+    if (loan.status === 'OVERDUE') {
+      statusBadge = '<span class="badge badge-danger">OVERDUE</span>';
+    } else if (loan.status === 'RETURNED') {
+      statusBadge = '<span class="badge badge-success">RETURNED</span>';
+    }
 
     return `
       <tr>
@@ -619,8 +742,8 @@ function renderAdminRentals(rentals) {
         <td>${escapeHtml(loan.studentId)}</td>
         <td>${escapeHtml(loan.studentUsername)}</td>
         <td>${escapeHtml(loan.bookTitle)}</td>
-        <td>${loan.issueDate}</td>
-        <td>${loan.dueDate}</td>
+        <td>${escapeHtml(loan.issueDate)}</td>
+        <td>${escapeHtml(loan.dueDate)}</td>
         <td>${statusBadge}</td>
         <td>${loan.fineId ? `#${loan.fineId}` : '-'}</td>
       </tr>
@@ -629,8 +752,12 @@ function renderAdminRentals(rentals) {
 }
 
 function filterAdminRentals(filter) {
-  document.querySelectorAll('.admin-card .btn-group button').forEach(b => b.classList.remove('active'));
-  event.target.classList.add('active');
+  document.querySelectorAll('.admin-card .btn-group button')
+    .forEach(button => button.classList.remove('active'));
+
+  if (window.event?.target) {
+    window.event.target.classList.add('active');
+  }
 
   if (filter === 'ALL') {
     renderAdminRentals(allAdminRentals);
@@ -641,16 +768,21 @@ function filterAdminRentals(filter) {
 
 function renderAdminFines(fines) {
   const tbody = document.getElementById('admin-all-fines-table-body');
-  if (fines.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="8" class="text-center text-muted">No fine records found.</td></tr>`;
+
+  if (!fines || fines.length === 0) {
+    tbody.innerHTML = `
+      <tr><td colspan="8" class="text-center text-muted">No fine records found.</td></tr>
+    `;
     return;
   }
 
   tbody.innerHTML = fines.map(fine => {
     const isUnpaid = fine.status === 'UNPAID';
-    const statusBadge = isUnpaid 
-      ? `<span class="badge badge-danger">UNPAID</span>`
-      : `<span class="badge badge-success">PAID</span>`;
+    const amount = Number(fine.amount) || 0;
+
+    const statusBadge = isUnpaid
+      ? '<span class="badge badge-danger">UNPAID</span>'
+      : '<span class="badge badge-success">PAID</span>';
 
     return `
       <tr>
@@ -658,10 +790,10 @@ function renderAdminFines(fines) {
         <td>${escapeHtml(fine.studentId)} (${escapeHtml(fine.studentUsername)})</td>
         <td>Loan #${fine.rentalId}</td>
         <td>${fine.overdueDays} days</td>
-        <td>₹${fine.amount.toFixed(2)}</td>
+        <td>₹${amount.toFixed(2)}</td>
         <td>${statusBadge}</td>
-        <td>${fine.createdAt ? fine.createdAt.substring(0, 16).replace('T', ' ') : '-'}</td>
-        <td>${fine.paidAt ? fine.paidAt.substring(0, 16).replace('T', ' ') : '-'}</td>
+        <td>${fine.createdAt ? escapeHtml(fine.createdAt.substring(0, 16).replace('T', ' ')) : '-'}</td>
+        <td>${fine.paidAt ? escapeHtml(fine.paidAt.substring(0, 16).replace('T', ' ')) : '-'}</td>
       </tr>
     `;
   }).join('');
@@ -669,6 +801,12 @@ function renderAdminFines(fines) {
 
 async function handleAddBook(e) {
   e.preventDefault();
+
+  if (!currentUser || currentUser.role !== 'ADMIN') {
+    showToast('Only an ADMIN can add books.', 'error');
+    return;
+  }
+
   const title = document.getElementById('book-title').value.trim();
   const author = document.getElementById('book-author').value.trim();
   const isbn = document.getElementById('book-isbn').value.trim();
@@ -681,9 +819,19 @@ async function handleAddBook(e) {
   btn.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Saving...';
 
   try {
-    await Api.books.createBook({ title, author, isbn, category, totalCopies, branch });
+    await Api.books.createBook({
+      title,
+      author,
+      isbn,
+      category,
+      totalCopies,
+      branch
+    });
+
     closeAddBookModal();
     showToast(`Book "${title}" added to ${branch}!`, 'success');
+
+    document.getElementById('add-book-form')?.reset();
     await loadCatalog();
   } catch (err) {
     showToast(`Failed to add book: ${err.message}`, 'error');
@@ -698,12 +846,11 @@ async function handleAddBook(e) {
 // ===================================================================
 
 async function pingAllServices() {
-  // 1. Gateway Ping (:8080)
   const isGatewayUp = await Api.system.checkGateway();
+
   updateServiceCard('gateway', isGatewayUp);
   updateHeaderIndicator('gateway-indicator', isGatewayUp);
 
-  // 2. Direct pings to all 5 microservices
   const services = [
     { id: 'eureka', port: 8761 },
     { id: 'auth', port: 8081 },
@@ -712,10 +859,12 @@ async function pingAllServices() {
     { id: 'fine', port: 8084 }
   ];
 
-  for (const svc of services) {
-    const isUp = await Api.system.checkServiceDirect(svc.port);
-    updateServiceCard(svc.id, isUp);
-    if (svc.id === 'eureka') {
+  for (const service of services) {
+    const isUp = await Api.system.checkServiceDirect(service.port);
+
+    updateServiceCard(service.id, isUp);
+
+    if (service.id === 'eureka') {
       updateHeaderIndicator('eureka-indicator', isUp);
     }
   }
@@ -737,6 +886,7 @@ function updateServiceCard(id, isUp) {
 function updateHeaderIndicator(id, isUp) {
   const el = document.getElementById(id);
   if (!el) return;
+
   el.className = `status-pill ${isUp ? 'online' : 'offline'}`;
 }
 
@@ -760,15 +910,24 @@ function toggleAuthMode() {
   if (loginForm.classList.contains('hidden')) {
     loginForm.classList.remove('hidden');
     registerForm.classList.add('hidden');
-    modalTitle.innerHTML = '<i class="fa-solid fa-right-to-bracket text-primary mr-1"></i> Sign In to Bibliotech';
+
+    modalTitle.innerHTML =
+      '<i class="fa-solid fa-right-to-bracket text-primary mr-1"></i> Sign In to Bibliotech';
   } else {
     loginForm.classList.add('hidden');
     registerForm.classList.remove('hidden');
-    modalTitle.innerHTML = '<i class="fa-solid fa-user-plus text-primary mr-1"></i> Student Registration';
+
+    modalTitle.innerHTML =
+      '<i class="fa-solid fa-user-plus text-primary mr-1"></i> Student Registration';
   }
 }
 
 function openAddBookModal() {
+  if (!currentUser || currentUser.role !== 'ADMIN') {
+    showToast('Only an ADMIN can add books.', 'error');
+    return;
+  }
+
   document.getElementById('add-book-modal').classList.remove('hidden');
 }
 
@@ -778,14 +937,24 @@ function closeAddBookModal() {
 
 function showToast(message, type = 'info') {
   const container = document.getElementById('toast-container');
+  if (!container) return;
+
   const toast = document.createElement('div');
   toast.className = `toast toast-${type}`;
 
   let icon = 'fa-circle-info';
   let title = 'Information';
-  if (type === 'success') { icon = 'fa-circle-check'; title = 'Success'; }
-  if (type === 'error') { icon = 'fa-circle-exclamation'; title = 'Notice'; }
-  if (type === 'warning') { icon = 'fa-triangle-exclamation'; title = 'Attention'; }
+
+  if (type === 'success') {
+    icon = 'fa-circle-check';
+    title = 'Success';
+  } else if (type === 'error') {
+    icon = 'fa-circle-exclamation';
+    title = 'Notice';
+  } else if (type === 'warning') {
+    icon = 'fa-triangle-exclamation';
+    title = 'Attention';
+  }
 
   toast.innerHTML = `
     <div class="toast-icon"><i class="fa-solid ${icon}"></i></div>
@@ -801,12 +970,14 @@ function showToast(message, type = 'info') {
     toast.style.opacity = '0';
     toast.style.transform = 'translateX(40px)';
     toast.style.transition = 'all 0.3s ease';
+
     setTimeout(() => toast.remove(), 300);
   }, 4500);
 }
 
 function escapeHtml(str) {
-  if (!str) return '';
+  if (str === null || str === undefined) return '';
+
   return String(str)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')

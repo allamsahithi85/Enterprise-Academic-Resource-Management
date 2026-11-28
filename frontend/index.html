@@ -1,25 +1,22 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Bibliotech | Enterprise Circulation & Academic Resource Platform</title>
-  <meta name="description" content="Enterprise Academic Resource & Circulation Management Platform - Multi-Module Spring Boot Microservices with Eureka, API Gateway, JWT, OpenFeign">
-  <!-- Google Fonts -->
+  <meta name="description" content="Enterprise Academic Resource & Circulation Management Platform - Spring Boot Microservices with Eureka, API Gateway and JWT">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-  <!-- FontAwesome Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <!-- Custom Styles -->
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 
-  <!-- Toast Notification Container -->
   <div id="toast-container" class="toast-container"></div>
 
-  <!-- Main Application Header -->
+  <!-- HEADER -->
   <header class="app-header">
     <div class="header-content">
       <div class="brand-section">
@@ -32,7 +29,6 @@
         </div>
       </div>
 
-      <!-- Quick Microservices Status Indicator -->
       <div class="header-status">
         <div class="status-pill" id="gateway-indicator" title="API Gateway :8080">
           <span class="status-dot"></span>
@@ -44,47 +40,15 @@
         </div>
       </div>
 
-      <!-- Header Actions / User Section -->
       <div class="header-actions">
-        <!-- Not Logged In State -->
+        <!-- Logged Out -->
         <div id="auth-buttons-group" class="auth-buttons-group">
-          <div class="quick-demo-dropdown">
-            <button class="btn btn-outline btn-sm demo-dropdown-btn" id="demo-dropdown-btn">
-              <i class="fa-solid fa-bolt"></i> Quick Demo Login <i class="fa-solid fa-chevron-down ml-1"></i>
-            </button>
-            <div class="demo-dropdown-menu" id="demo-dropdown-menu">
-              <div class="dropdown-header">KL University Registered Team</div>
-              <button class="dropdown-item" onclick="quickLogin('2400030661', 'pass123')">
-                <span class="role-tag student">Student</span>
-                <div class="user-meta"><strong>Musuluri Sravanthi</strong><small>2400030661 (Team Lead)</small></div>
-              </button>
-              <button class="dropdown-item" onclick="quickLogin('2400033191', 'pass123')">
-                <span class="role-tag student">Student</span>
-                <div class="user-meta"><strong>Malisetty Naga Sai Nikitha</strong><small>2400033191</small></div>
-              </button>
-              <button class="dropdown-item" onclick="quickLogin('2400033157', 'pass123')">
-                <span class="role-tag student">Student</span>
-                <div class="user-meta"><strong>Karri Venkata Lakshmi Khyati</strong><small>2400033157</small></div>
-              </button>
-              <div class="dropdown-divider"></div>
-              <div class="dropdown-header">Administrative Staff</div>
-              <button class="dropdown-item" onclick="quickLogin('librarian', 'lib123')">
-                <span class="role-tag librarian">Librarian</span>
-                <div class="user-meta"><strong>Chief Librarian</strong><small>Circulation Desk</small></div>
-              </button>
-              <button class="dropdown-item" onclick="quickLogin('admin', 'admin123')">
-                <span class="role-tag admin">Admin</span>
-                <div class="user-meta"><strong>Platform Administrator</strong><small>Full Privileges</small></div>
-              </button>
-            </div>
-          </div>
-
           <button class="btn btn-primary btn-sm" onclick="openLoginModal()">
             <i class="fa-solid fa-right-to-bracket"></i> Sign In
           </button>
         </div>
 
-        <!-- Logged In State -->
+        <!-- Logged In -->
         <div id="user-profile-group" class="user-profile-group hidden">
           <div class="user-chip">
             <div class="user-avatar" id="user-avatar-initial">S</div>
@@ -101,7 +65,7 @@
     </div>
   </header>
 
-  <!-- Navigation Bar -->
+  <!-- NAVIGATION -->
   <nav class="app-nav">
     <div class="nav-container">
       <button class="nav-tab active" data-tab="catalog-tab" onclick="switchTab('catalog-tab')">
@@ -127,19 +91,16 @@
     </div>
   </nav>
 
-  <!-- Main Content Layout -->
   <main class="app-main">
-    
-    <!-- ================================================================= -->
+
     <!-- TAB 1: BOOK CATALOG -->
-    <!-- ================================================================= -->
     <section id="catalog-tab" class="tab-pane active">
-      <!-- Search and Filter Bar -->
       <div class="filter-card glass-panel">
         <div class="search-input-group">
           <i class="fa-solid fa-magnifying-glass search-icon"></i>
           <input type="text" id="catalog-search-input" placeholder="Search by title, author, or ISBN..." oninput="debounceSearch()">
         </div>
+
         <div class="filter-dropdowns">
           <select id="catalog-category-select" onchange="filterCatalog()">
             <option value="">All Categories</option>
@@ -151,22 +112,24 @@
             <option value="Web Development">Web Development</option>
             <option value="Artificial Intelligence">Artificial Intelligence</option>
           </select>
+
           <select id="catalog-branch-select" onchange="filterCatalog()">
             <option value="">All Campus Branches</option>
             <option value="Main Campus Library">Main Campus Library</option>
             <option value="Engineering Block Branch">Engineering Block Branch</option>
             <option value="Tech Center Library">Tech Center Library</option>
           </select>
+
           <button class="btn btn-outline btn-sm" onclick="resetFilters()">
             <i class="fa-solid fa-rotate-left"></i> Reset
           </button>
+
           <button class="btn btn-primary btn-sm hidden" id="add-book-btn" onclick="openAddBookModal()">
             <i class="fa-solid fa-plus"></i> Add New Book
           </button>
         </div>
       </div>
 
-      <!-- Quick Metrics Ribbon -->
       <div class="metrics-grid">
         <div class="metric-card glass-panel">
           <div class="metric-icon blue"><i class="fa-solid fa-book"></i></div>
@@ -175,6 +138,7 @@
             <div class="metric-value" id="metric-total-titles">-</div>
           </div>
         </div>
+
         <div class="metric-card glass-panel">
           <div class="metric-icon green"><i class="fa-solid fa-circle-check"></i></div>
           <div class="metric-body">
@@ -182,6 +146,7 @@
             <div class="metric-value" id="metric-available-copies">-</div>
           </div>
         </div>
+
         <div class="metric-card glass-panel">
           <div class="metric-icon amber"><i class="fa-solid fa-hand-holding-hand"></i></div>
           <div class="metric-body">
@@ -189,6 +154,7 @@
             <div class="metric-value" id="metric-issued-copies">-</div>
           </div>
         </div>
+
         <div class="metric-card glass-panel">
           <div class="metric-icon purple"><i class="fa-solid fa-building-columns"></i></div>
           <div class="metric-body">
@@ -198,20 +164,15 @@
         </div>
       </div>
 
-      <!-- Book Catalog Grid -->
       <div class="section-title-row">
         <h2>Institutional Book Catalog</h2>
         <span class="text-muted" id="catalog-results-count">Loading books...</span>
       </div>
-      
-      <div class="books-grid" id="books-grid-container">
-        <!-- Dynamic Book Cards Injected Here -->
-      </div>
+
+      <div class="books-grid" id="books-grid-container"></div>
     </section>
 
-    <!-- ================================================================= -->
     <!-- TAB 2: MY ACTIVE LOANS -->
-    <!-- ================================================================= -->
     <section id="loans-tab" class="tab-pane">
       <div class="section-header-banner glass-panel">
         <div>
@@ -223,15 +184,11 @@
         </button>
       </div>
 
-      <!-- Active Loans List -->
       <div class="loans-section">
         <h3>Currently Borrowed Items</h3>
-        <div id="active-loans-container" class="loans-cards-grid">
-          <!-- Active Loans Cards Injected Here -->
-        </div>
+        <div id="active-loans-container" class="loans-cards-grid"></div>
       </div>
 
-      <!-- Returned History List -->
       <div class="history-section mt-4">
         <h3>Circulation History (Returned Items)</h3>
         <div class="table-container glass-panel">
@@ -255,9 +212,7 @@
       </div>
     </section>
 
-    <!-- ================================================================= -->
-    <!-- TAB 3: FINES & PENALTIES -->
-    <!-- ================================================================= -->
+    <!-- TAB 3: FINES -->
     <section id="fines-tab" class="tab-pane">
       <div class="section-header-banner glass-panel">
         <div>
@@ -269,7 +224,6 @@
         </button>
       </div>
 
-      <!-- Fine Balance Cards -->
       <div class="metrics-grid">
         <div class="metric-card glass-panel">
           <div class="metric-icon red"><i class="fa-solid fa-circle-exclamation"></i></div>
@@ -278,6 +232,7 @@
             <div class="metric-value text-danger" id="metric-unpaid-fines">₹0.00</div>
           </div>
         </div>
+
         <div class="metric-card glass-panel">
           <div class="metric-icon green"><i class="fa-solid fa-wallet"></i></div>
           <div class="metric-body">
@@ -285,6 +240,7 @@
             <div class="metric-value text-success" id="metric-paid-fines">₹0.00</div>
           </div>
         </div>
+
         <div class="metric-card glass-panel">
           <div class="metric-icon blue"><i class="fa-solid fa-clock-rotate-left"></i></div>
           <div class="metric-body">
@@ -294,7 +250,6 @@
         </div>
       </div>
 
-      <!-- Fines Table -->
       <div class="table-container glass-panel mt-3">
         <table class="data-table">
           <thead>
@@ -317,9 +272,7 @@
       </div>
     </section>
 
-    <!-- ================================================================= -->
-    <!-- TAB 4: CIRCULATION DESK (STAFF / ADMIN) -->
-    <!-- ================================================================= -->
+    <!-- TAB 4: STAFF CIRCULATION DESK -->
     <section id="admin-tab" class="tab-pane">
       <div class="section-header-banner glass-panel">
         <div>
@@ -327,22 +280,19 @@
           <p class="text-muted">Master view of institutional inventory, branch circulation records, and overdue book tracking.</p>
         </div>
         <div class="banner-actions">
-          <button class="btn btn-primary btn-sm" onclick="openAddBookModal()">
-            <i class="fa-solid fa-plus"></i> Add New Book
-          </button>
           <button class="btn btn-outline btn-sm" onclick="loadAdminData()">
             <i class="fa-solid fa-arrows-rotate"></i> Refresh Staff Data
           </button>
         </div>
       </div>
 
-      <!-- Overdue Books Attention Alert -->
       <div class="admin-grid mt-3">
         <div class="glass-panel admin-card">
           <div class="card-header-row">
             <h3><i class="fa-solid fa-triangle-exclamation text-danger mr-1"></i> Overdue Loans Audit (Campus-Wide)</h3>
             <span class="badge badge-danger" id="admin-overdue-count">0 Overdue</span>
           </div>
+
           <div class="table-container">
             <table class="data-table">
               <thead>
@@ -362,7 +312,6 @@
           </div>
         </div>
 
-        <!-- Master Institutional Loans -->
         <div class="glass-panel admin-card mt-3">
           <div class="card-header-row">
             <h3><i class="fa-solid fa-list-check text-primary mr-1"></i> All Active & Historical Circulation Records</h3>
@@ -372,6 +321,7 @@
               <button class="btn btn-xs btn-outline" onclick="filterAdminRentals('RETURNED')">Returned</button>
             </div>
           </div>
+
           <div class="table-container">
             <table class="data-table">
               <thead>
@@ -393,11 +343,11 @@
           </div>
         </div>
 
-        <!-- All Institutional Fines -->
         <div class="glass-panel admin-card mt-3">
           <div class="card-header-row">
             <h3><i class="fa-solid fa-scale-balanced text-warning mr-1"></i> Master Institutional Fines Ledger</h3>
           </div>
+
           <div class="table-container">
             <table class="data-table">
               <thead>
@@ -421,9 +371,7 @@
       </div>
     </section>
 
-    <!-- ================================================================= -->
-    <!-- TAB 5: MICROSERVICES TOPOLOGY -->
-    <!-- ================================================================= -->
+    <!-- TAB 5: MICROSERVICES ARCHITECTURE -->
     <section id="architecture-tab" class="tab-pane">
       <div class="section-header-banner glass-panel">
         <div>
@@ -435,7 +383,6 @@
         </button>
       </div>
 
-      <!-- Service Health Badges Grid -->
       <div class="services-status-grid">
         <div class="service-health-card glass-panel" id="card-eureka">
           <div class="service-header">
@@ -445,7 +392,7 @@
           <div class="service-desc">Service Registry & Discovery Dashboard</div>
           <div class="service-footer">
             <span class="status-indicator unknown" id="ping-eureka"><i class="fa-solid fa-circle-notch fa-spin"></i> Checking</span>
-            <a href="http://localhost:8761" target="_blank" class="text-link">Open Dashboard <i class="fa-solid fa-arrow-up-right-from-square"></i></a>
+            <a href="http://localhost:8761" target="_blank" rel="noopener noreferrer" class="text-link">Open Dashboard <i class="fa-solid fa-arrow-up-right-from-square"></i></a>
           </div>
         </div>
 
@@ -469,7 +416,7 @@
           <div class="service-desc">User Management, BCrypt, JWT Issuance</div>
           <div class="service-footer">
             <span class="status-indicator unknown" id="ping-auth"><i class="fa-solid fa-circle-notch fa-spin"></i> Checking</span>
-            <span class="text-muted">Roles: ADMIN, LIB, STD</span>
+            <span class="text-muted">Roles: ADMIN, LIBRARIAN, STUDENT</span>
           </div>
         </div>
 
@@ -510,18 +457,20 @@
         </div>
       </div>
 
-      <!-- Architecture Visual Diagram -->
       <div class="glass-panel diagram-panel mt-4">
         <h3><i class="fa-solid fa-diagram-project text-primary mr-1"></i> Inter-Service Communication Flow</h3>
+
         <div class="diagram-flow">
           <div class="diagram-step">
             <div class="step-box client"><i class="fa-solid fa-desktop"></i> Web Client / Frontend</div>
             <div class="step-arrow"><i class="fa-solid fa-arrow-right"></i> HTTP + Bearer JWT</div>
           </div>
+
           <div class="diagram-step">
             <div class="step-box gateway"><i class="fa-solid fa-shield"></i> API Gateway (:8080)<br><small>JWT Validation & Header Mutator</small></div>
             <div class="step-arrow"><i class="fa-solid fa-arrows-split-up-and-left"></i> Load Balanced Routes</div>
           </div>
+
           <div class="diagram-step">
             <div class="service-cluster">
               <div class="step-box micro"><i class="fa-solid fa-key"></i> auth-service (:8081)</div>
@@ -531,18 +480,17 @@
             </div>
           </div>
         </div>
+
         <div class="feign-callout glass-panel mt-3">
           <div class="feign-tag"><i class="fa-solid fa-bolt"></i> OpenFeign In Action:</div>
           <div class="feign-text">
-            When a student returns a book, <strong>rental-service</strong> invokes <code>BookClient.incrementCopies(bookId)</code> in <strong>book-service</strong> to restock inventory, and if overdue, invokes <code>FineClient.calculateFine(rentalId, studentId, days)</code> in <strong>fine-service</strong> to assess late penalties atomically!
+            When a student returns a book, <strong>rental-service</strong> invokes <code>BookClient.incrementCopies(bookId)</code> in <strong>book-service</strong> to restock inventory, and if overdue, invokes <code>FineClient.calculateFine(rentalId, studentId, days)</code> in <strong>fine-service</strong> to assess late penalties.
           </div>
         </div>
       </div>
     </section>
 
-    <!-- ================================================================= -->
-    <!-- TAB 6: PROJECT TEAM & ACADEMIC INFO -->
-    <!-- ================================================================= -->
+    <!-- TAB 6: PROJECT TEAM -->
     <section id="team-tab" class="tab-pane">
       <div class="section-header-banner glass-panel">
         <div>
@@ -580,7 +528,6 @@
         </div>
       </div>
 
-      <!-- Course & Project Specifications Card -->
       <div class="glass-panel mt-4 p-4">
         <h3><i class="fa-solid fa-graduation-cap text-primary mr-1"></i> Academic Project Metadata</h3>
         <div class="project-specs-grid mt-3">
@@ -614,68 +561,65 @@
 
   </main>
 
-  <!-- ================================================================= -->
-  <!-- MODAL: SIGN IN / REGISTER -->
-  <!-- ================================================================= -->
+  <!-- LOGIN / REGISTER MODAL -->
   <div class="modal-backdrop hidden" id="login-modal">
     <div class="modal-card glass-panel">
       <div class="modal-header">
         <h3 id="auth-modal-title"><i class="fa-solid fa-right-to-bracket text-primary mr-1"></i> Sign In to Bibliotech</h3>
         <button class="modal-close-btn" onclick="closeLoginModal()">&times;</button>
       </div>
-      
-      <!-- Login Form -->
+
       <form id="login-form" onsubmit="handleLogin(event)">
         <div class="form-group">
           <label for="login-username">Username or Student ID</label>
-          <input type="text" id="login-username" class="form-control" required placeholder="e.g. 2400030661 or librarian">
+          <input type="text" id="login-username" class="form-control" required placeholder="Enter your username or student ID" autocomplete="username">
         </div>
+
         <div class="form-group">
           <label for="login-password">Password</label>
-          <input type="password" id="login-password" class="form-control" required placeholder="••••••••">
+          <input type="password" id="login-password" class="form-control" required placeholder="Enter your password" autocomplete="current-password">
         </div>
+
         <button type="submit" class="btn btn-primary btn-block mt-3" id="login-submit-btn">
           <i class="fa-solid fa-arrow-right-to-bracket"></i> Sign In
         </button>
       </form>
 
-      <!-- Register Switch -->
       <div class="modal-footer-text">
         <span>Need a student account? <a href="javascript:void(0)" onclick="toggleAuthMode()">Register here</a></span>
       </div>
 
-      <!-- Register Form (Hidden by Default) -->
+      <!-- STUDENT REGISTRATION -->
       <form id="register-form" class="hidden" onsubmit="handleRegister(event)">
         <div class="form-group">
           <label for="reg-username">Username</label>
-          <input type="text" id="reg-username" class="form-control" required placeholder="Choose a username">
+          <input type="text" id="reg-username" class="form-control" required placeholder="Choose a username" autocomplete="username">
         </div>
+
         <div class="form-group">
           <label for="reg-fullname">Full Name</label>
-          <input type="text" id="reg-fullname" class="form-control" required placeholder="e.g. Musuluri Sravanthi">
+          <input type="text" id="reg-fullname" class="form-control" required placeholder="Enter your full name">
         </div>
+
         <div class="form-group">
           <label for="reg-email">Email Address</label>
-          <input type="email" id="reg-email" class="form-control" required placeholder="student@kluniversity.in">
+          <input type="email" id="reg-email" class="form-control" required placeholder="student@kluniversity.in" autocomplete="email">
         </div>
+
         <div class="form-group">
           <label for="reg-studentid">Student ID</label>
-          <input type="text" id="reg-studentid" class="form-control" required placeholder="e.g. 2400030661">
+          <input type="text" id="reg-studentid" class="form-control" required placeholder="Enter your student ID">
         </div>
+
         <div class="form-group">
           <label for="reg-password">Password</label>
-          <input type="password" id="reg-password" class="form-control" required placeholder="At least 6 characters">
+          <input type="password" id="reg-password" class="form-control" required minlength="6" placeholder="At least 6 characters" autocomplete="new-password">
         </div>
-        <div class="form-group">
-          <label for="reg-role">Role</label>
-          <select id="reg-role" class="form-control">
-            <option value="STUDENT">Student</option>
-            <option value="LIBRARIAN">Librarian</option>
-          </select>
-        </div>
+
         <button type="submit" class="btn btn-primary btn-block mt-3" id="reg-submit-btn">
-          <i class="fa-solid fa-user-plus"></i> Create Account
+          <i class="fa-solid fa-user-plus"></i> Create Student Account
         </button>
+
         <div class="modal-footer-text">
           <span>Already registered? <a href="javascript:void(0)" onclick="toggleAuthMode()">Back to Sign In</a></span>
         </div>
@@ -683,24 +627,25 @@
     </div>
   </div>
 
-  <!-- ================================================================= -->
-  <!-- MODAL: ADD BOOK (STAFF / ADMIN) -->
-  <!-- ================================================================= -->
+  <!-- ADD BOOK MODAL -->
   <div class="modal-backdrop hidden" id="add-book-modal">
     <div class="modal-card glass-panel">
       <div class="modal-header">
         <h3><i class="fa-solid fa-book-medical text-primary mr-1"></i> Add New Book Title</h3>
         <button class="modal-close-btn" onclick="closeAddBookModal()">&times;</button>
       </div>
+
       <form id="add-book-form" onsubmit="handleAddBook(event)">
         <div class="form-group">
           <label for="book-title">Title</label>
           <input type="text" id="book-title" class="form-control" required placeholder="Book title...">
         </div>
+
         <div class="form-group">
           <label for="book-author">Author</label>
           <input type="text" id="book-author" class="form-control" required placeholder="Author name...">
         </div>
+
         <div class="form-row">
           <div class="form-group col-6">
             <label for="book-isbn">ISBN</label>
@@ -711,11 +656,13 @@
             <input type="text" id="book-category" class="form-control" required placeholder="e.g. Cloud Computing">
           </div>
         </div>
+
         <div class="form-row">
           <div class="form-group col-6">
             <label for="book-copies">Total Copies</label>
             <input type="number" id="book-copies" class="form-control" min="1" max="100" value="5" required>
           </div>
+
           <div class="form-group col-6">
             <label for="book-branch">Campus Branch</label>
             <select id="book-branch" class="form-control">
@@ -725,6 +672,7 @@
             </select>
           </div>
         </div>
+
         <button type="submit" class="btn btn-primary btn-block mt-3" id="save-book-btn">
           <i class="fa-solid fa-floppy-disk"></i> Save Book to Inventory
         </button>
@@ -732,8 +680,9 @@
     </div>
   </div>
 
-  <!-- Scripts -->
+  <!-- SCRIPTS -->
   <script src="js/api.js"></script>
   <script src="js/app.js"></script>
+
 </body>
 </html>
